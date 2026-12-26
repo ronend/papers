@@ -1,0 +1,673 @@
+openapi: 3.1.0
+info:
+  title: coo papers API
+  version: 1.0.0
+  description: |
+    Stores documents, keeps their details and reads them with AI when asked.
+
+    A **document** has 1 to 10 files, such as the front and back of a card, a set of properties
+    (name, subject, type, dates, tags) and a list of fields, each a labelled value.
+
+    **Uploading takes two steps.** `POST /documents` returns a link for each file. Send each file straight
+    to its link as a `multipart/form-data` POST: first every entry of the upload's `fields`, then the file
+    itself, last, as `file`. S3 answers 204. Then poll `GET /documents/{documentId}` until `status` is
+    `ready` or `failed`.
+
+    **AI reads a document only when asked**, with `readWithAi` or `POST /documents/{documentId}/extract`.
+
+    Another user's document is answered with 404, as if it didn't exist. Requests with unknown
+    properties are refused with 400.
+servers:
+  - url: https://{host}/api/papers
+    variables:
+      host:
+        default: example.cloudfront.net
+        description: The address of the coo site.
+security:
+  - cognito: []
+tags:
+  - name: Documents
+  - name: Fields
+    description: The labelled values of a document, and which of them are on its card.
+  - name: Files
+  - name: Subjects
+    description: Who or what documents belong to. A subject exists as long as a document has it.
+
+paths:
+  /documents:
+    post:
+      operationId: createDocument
+      tags: [Documents]
+      summary: Start a document
+      description: Creates the document and returns a link to upload each of its files.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewDocument' }
+            example:
+              name: Driver license
+              files:
+                - { fileName: IMG_1.jpg, contentType: image/jpeg, size: 1834220, label: front }
+                - { fileName: IMG_2.jpg, contentType: image/jpeg, size: 1640112, label: back }
+              readWithAi: true
+              fields:
+                - { label: Locker code, value: '4411', sensitive: true }
+      responses:
+        '201': { $ref: '#/components/responses/Uploads' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '409':
+          description: '`too_many_files`: the user would have more than 10,000 files.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/Internal' }
+    get:
+      operationId: listDocuments
+      tags: [Documents]
+      summary: List and filter documents
+      description: Newest first. All filters must match.
+      parameters:
+        - name: q
+          in: query
+          description: |
+            Text to find in the names, type, subject, description, tags, file labels and field values.
+            Ignores case, and skips sensitive values.
+          schema: { type: string, default: '' }
+        - name: filter
+          in: query
+          description: |
+            `<field>:<operator>:<value>`; repeat it for several filters. The operator is `eq`, `contains`,
+            `lt` or `gt`. The field is the `key` of a field, or `name`, `doc_type`, `subject`, `issue_date`,
+            `expiry_date`, `description`, `tag`, `state`, `created_at`, `status` or `content_type`.
+            Ignores case. An empty or sensitive value never matches.
+          style: form
+          explode: true
+          schema: { type: array, items: { type: string }, default: [] }
+          examples:
+            passports: { value: ['doc_type:eq:passport'] }
+            expiringSoon: { value: ['state:eq:current', 'expiry_date:lt:2027-06-01'] }
+        - name: cards
+          in: query
+          description: Include the `fields` that are marked for each document's card.
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: The documents that match.
+          content: { application/json: { schema: { $ref: '#/components/schemas/DocumentList' } } }
+        '400':
+          description: '`invalid_filter` or `invalid`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/Internal' }
+    patch:
+      operationId: tagDocuments
+      tags: [Documents]
+      summary: Add tags to several documents
+      description: |
+        The documents keep the tags they have. A tag that a document already has, ignoring case, isn't added
+        again. Nothing changes if a document isn't found or would have more than 10 tags.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddedTags' }
+            example: { documentIds: [d_abc, d_def], addTags: [car, ID] }
+      responses:
+        '204': { description: Tagged. }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`too_many_tags`: a document would have more than 10. `changed`: tags were added elsewhere; try again.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents/{documentId}:
+    parameters:
+      - $ref: '#/components/parameters/documentId'
+    get:
+      operationId: getDocument
+      tags: [Documents]
+      summary: Get a document with all its fields
+      responses:
+        '200': { $ref: '#/components/responses/Document' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/Internal' }
+    patch:
+      operationId: changeDocument
+      tags: [Documents]
+      summary: Change properties, or correct fields
+      description: |
+        Send only what changes. Properties can change at any time, and reading with AI keeps the changes.
+        Fields can't change while the document is being read. A new subject that differs from a known one
+        only in case is saved as the known one.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Changes' }
+            example: { subject: Alex Doe, expiryDate: '2030-12-01', tags: [car, ID], fields: { state: Ohio } }
+      responses:
+        '200': { $ref: '#/components/responses/Document' }
+        '400':
+          description: '`invalid`, `invalid_date`, or `unknown_field` for a field the document doesn''t have.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/BeingReadOrChanged' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/Internal' }
+    delete:
+      operationId: deleteDocument
+      tags: [Documents]
+      summary: Delete a document and all its files
+      responses:
+        '204': { description: Deleted. }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents/{documentId}/extract:
+    parameters:
+      - $ref: '#/components/parameters/documentId'
+    post:
+      operationId: readDocument
+      tags: [Documents]
+      summary: Read a document with AI
+      description: |
+        For a document that `failed` or is `unread`, at most 3 times. AI reads all its files. Fields the user
+        added or corrected are kept. The answer comes at once, with the status `processing`.
+      responses:
+        '202': { $ref: '#/components/responses/Document' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`wrong_status`: there is nothing left to read. `too_many_tries`. `changed`: it is already being read.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents/{documentId}/fields:
+    parameters:
+      - $ref: '#/components/parameters/documentId'
+    post:
+      operationId: addFields
+      tags: [Fields]
+      summary: Add fields to a document
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/AddedFields' }
+            example: { fields: [{ label: Renewal, value: '2030-01-02', type: date }] }
+      responses:
+        '201': { $ref: '#/components/responses/Document' }
+        '400':
+          description: '`invalid`, also for the issue and expiry dates, which are properties; or `invalid_date`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`too_many_fields`: more than 200. `wrong_status`: it is being read. `changed`: reload and try again.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents/{documentId}/marks:
+    parameters:
+      - $ref: '#/components/parameters/documentId'
+    patch:
+      operationId: markValue
+      tags: [Fields]
+      summary: Put a value on the document's card, or take it off
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Mark' }
+            example: { item: fields.document_number, marked: true }
+      responses:
+        '200': { $ref: '#/components/responses/Document' }
+        '400':
+          description: '`invalid`, or `unknown_field` for a value the document doesn''t have.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Changed' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents/{documentId}/files:
+    parameters:
+      - $ref: '#/components/parameters/documentId'
+    post:
+      operationId: addFiles
+      tags: [Files]
+      summary: Add files to a document
+      description: |
+        Returns a link to upload each new file. With `readWithAi`, AI reads all the document's files again once
+        the new ones arrive. Without it, the details stay as they are.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewFiles' }
+            example: { files: [{ fileName: page-3.pdf, contentType: application/pdf, size: 52100 }] }
+      responses:
+        '201': { $ref: '#/components/responses/Uploads' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`too_many_files`: more than 10 in the document or 10,000 in all. `changed`: it was deleted meanwhile.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '413': { $ref: '#/components/responses/TooLarge' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents/{documentId}/files/{fileId}:
+    parameters:
+      - $ref: '#/components/parameters/documentId'
+      - $ref: '#/components/parameters/fileId'
+    patch:
+      operationId: labelFile
+      tags: [Files]
+      summary: Change a file's label
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/FileChanges' }
+            example: { label: back }
+      responses:
+        '200': { $ref: '#/components/responses/Document' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409': { $ref: '#/components/responses/Changed' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/Internal' }
+    delete:
+      operationId: deleteFile
+      tags: [Files]
+      summary: Remove a file from a document
+      description: If AI had read the document, it reads the remaining files again, so the details match them.
+      responses:
+        '200': { $ref: '#/components/responses/Document' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`last_file`: delete the document instead. `wrong_status`: it is still uploading. `changed`.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /documents/{documentId}/files/{fileId}/download:
+    parameters:
+      - $ref: '#/components/parameters/documentId'
+      - $ref: '#/components/parameters/fileId'
+    get:
+      operationId: getFileLink
+      tags: [Files]
+      summary: Get a link to a file
+      description: The file is named after the document, such as "Driver license - front.jpg".
+      parameters:
+        - name: inline
+          in: query
+          description: A link to show the file in the browser, rather than to save it.
+          schema: { type: boolean, default: false }
+      responses:
+        '200':
+          description: The link. It works for 5 minutes, without a token.
+          content: { application/json: { schema: { $ref: '#/components/schemas/Link' } } }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '409':
+          description: '`wrong_status`: the file hasn''t finished uploading.'
+          content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+  /subjects:
+    get:
+      operationId: listSubjects
+      tags: [Subjects]
+      summary: List subjects
+      responses:
+        '200': { $ref: '#/components/responses/Subjects' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/Internal' }
+    patch:
+      operationId: changeSubject
+      tags: [Subjects]
+      summary: Rename, merge or remove a subject
+      description: |
+        Changes it on all its documents. The name of another subject merges the two. An empty `newName`
+        removes the subject and keeps the documents.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/SubjectChange' }
+            example: { name: A. Doe, newName: Alex Doe }
+      responses:
+        '200': { $ref: '#/components/responses/Subjects' }
+        '400': { $ref: '#/components/responses/Invalid' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '429': { $ref: '#/components/responses/TooManyRequests' }
+        '500': { $ref: '#/components/responses/Internal' }
+
+components:
+  securitySchemes:
+    cognito:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: A Cognito access token of the coo app client. It lasts one hour. ID tokens are refused.
+
+  parameters:
+    documentId:
+      name: documentId
+      in: path
+      required: true
+      schema: { type: string, examples: [d_Xk3vPq9sT1uWzYbN2mLcRA] }
+    fileId:
+      name: fileId
+      in: path
+      required: true
+      schema: { type: string, examples: [f_aB3dE5gH7jK9mN1p] }
+
+  responses:
+    Document:
+      description: The document with all its fields.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Document' } } }
+    Uploads:
+      description: The document, and a link to upload each new file, in the order given.
+      content: { application/json: { schema: { $ref: '#/components/schemas/Uploads' } } }
+    Subjects:
+      description: Every subject, by name.
+      content: { application/json: { schema: { $ref: '#/components/schemas/SubjectList' } } }
+    Invalid:
+      description: '`invalid` or `invalid_date`: something in the request isn''t accepted. The message says what.'
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Unauthorized:
+      description: No valid access token. Answered by API Gateway, in its own format.
+      content: { application/json: { schema: { $ref: '#/components/schemas/GatewayError' } } }
+    NotFound:
+      description: '`not_found`: it doesn''t exist, or belongs to another user.'
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Changed:
+      description: '`changed`: the document was changed or deleted meanwhile. Reload and try again.'
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    BeingReadOrChanged:
+      description: '`wrong_status`: it is being read, so its fields can''t change. `changed`: reload and try again.'
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    TooLarge:
+      description: '`too_large`: a file is over 40 MB.'
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    TooManyRequests:
+      description: More than about 10 requests a second. Answered by API Gateway, in its own format.
+      content: { application/json: { schema: { $ref: '#/components/schemas/GatewayError' } } }
+    Internal:
+      description: '`internal`: something went wrong.'
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+
+  schemas:
+    # --- What the API accepts ---
+    NewDocument:
+      type: object
+      additionalProperties: false
+      required: [files]
+      properties:
+        name: { type: string, maxLength: 200, default: '', description: Made from the first file's name if empty. }
+        files: { type: array, minItems: 1, maxItems: 10, items: { $ref: '#/components/schemas/NewFile' } }
+        readWithAi: { type: boolean, default: false, description: Read the document with AI once its files arrive. }
+        fields: { type: array, maxItems: 200, default: [], items: { $ref: '#/components/schemas/NewField' } }
+    NewFiles:
+      type: object
+      additionalProperties: false
+      required: [files]
+      properties:
+        files: { type: array, minItems: 1, maxItems: 10, items: { $ref: '#/components/schemas/NewFile' } }
+        readWithAi: { type: boolean, default: false, description: Read all the document's files again with AI. }
+    NewFile:
+      type: object
+      additionalProperties: false
+      required: [fileName, contentType, size]
+      properties:
+        fileName: { type: string, minLength: 1, maxLength: 255 }
+        contentType: { $ref: '#/components/schemas/ContentType' }
+        size: { type: integer, exclusiveMinimum: 0, description: In bytes. Up to 40 MB (41943040). }
+        label: { type: string, maxLength: 50, default: '', description: Such as "front". }
+    AddedFields:
+      type: object
+      additionalProperties: false
+      required: [fields]
+      properties:
+        fields: { type: array, minItems: 1, maxItems: 200, items: { $ref: '#/components/schemas/NewField' } }
+    NewField:
+      type: object
+      additionalProperties: false
+      required: [label, value]
+      properties:
+        label: { type: string, minLength: 1, maxLength: 100 }
+        value: { type: string, minLength: 1, maxLength: 500, description: A date is written as YYYY-MM-DD. }
+        type: { $ref: '#/components/schemas/FieldType', default: text }
+        sensitive: { type: boolean, default: false, description: 'Hidden on screen, and skipped by search and filters.' }
+        key:
+          type: string
+          maxLength: 100
+          pattern: '^\w+$'
+          description: The name for filters. Made from the label if left out; `_2` is added if it is taken.
+    Changes:
+      type: object
+      additionalProperties: false
+      properties:
+        name: { type: string, minLength: 1, maxLength: 200 }
+        secondaryName: { type: string, maxLength: 200 }
+        docType: { $ref: '#/components/schemas/DocType' }
+        subject: { type: string, maxLength: 100 }
+        description: { type: string, maxLength: 1000 }
+        issueDate: { type: string, maxLength: 500, description: 'YYYY-MM-DD, or empty.' }
+        expiryDate: { type: string, maxLength: 500, description: 'YYYY-MM-DD, or empty.' }
+        tags:
+          type: array
+          maxItems: 10
+          description: Replaces all the tags. Repeats are dropped, ignoring case.
+          items: { type: string, minLength: 1, maxLength: 50, pattern: '^[^,]*$' }
+        state: { $ref: '#/components/schemas/State' }
+        fields:
+          type: object
+          description: New values by the `key` of an existing field. An empty value removes the field.
+          additionalProperties: { type: string, maxLength: 500 }
+    AddedTags:
+      type: object
+      additionalProperties: false
+      required: [documentIds, addTags]
+      properties:
+        documentIds:
+          type: array
+          minItems: 1
+          maxItems: 500
+          items: { type: string, minLength: 1, maxLength: 100 }
+        addTags:
+          type: array
+          minItems: 1
+          maxItems: 10
+          items: { type: string, minLength: 1, maxLength: 50, pattern: '^[^,]*$' }
+    Mark:
+      type: object
+      additionalProperties: false
+      required: [item, marked]
+      properties:
+        item:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: |
+            `subject`, `docType`, `issueDate`, `expiryDate`, `tags`, `state` or `description`, or
+            `fields.<key>` for a field.
+        marked: { type: boolean }
+    FileChanges:
+      type: object
+      additionalProperties: false
+      required: [label]
+      properties:
+        label: { type: string, maxLength: 50 }
+    SubjectChange:
+      type: object
+      additionalProperties: false
+      required: [name, newName]
+      properties:
+        name: { type: string, minLength: 1, maxLength: 100, description: The subject to change. Ignores case. }
+        newName: { type: string, maxLength: 100 }
+
+    # --- What it returns ---
+    Document:
+      type: object
+      required: [documentId, name, secondaryName, createdAt, status, error, docType, subject, description,
+        issueDate, expiryDate, tags, state, marked, unread, extraction, files]
+      properties:
+        documentId: { type: string }
+        name: { type: string }
+        secondaryName: { type: [string, 'null'], description: 'A more precise name, from AI.' }
+        createdAt: { type: string, format: date-time }
+        status:
+          type: string
+          enum: [uploading, processing, ready, failed]
+          description: '`processing` while AI reads it. A document that isn''t to be read becomes `ready` once its files arrive.'
+        error: { type: [string, 'null'], description: 'Why it `failed`, to show the user.' }
+        docType: { oneOf: [{ $ref: '#/components/schemas/DocType' }, { type: 'null' }] }
+        subject: { type: string, description: 'Who or what it belongs to, or empty.' }
+        description: { type: string }
+        issueDate: { type: string, description: 'YYYY-MM-DD, or empty.' }
+        expiryDate: { type: string, description: 'YYYY-MM-DD, or empty.' }
+        tags: { type: array, items: { type: string } }
+        state: { $ref: '#/components/schemas/State' }
+        marked:
+          type: array
+          description: What is on the document's card, written as `item` in `Mark`.
+          items: { type: string }
+        unread: { type: boolean, description: True when it is `ready` but has files AI hasn't read. }
+        extraction:
+          description: About the last reading; null if AI never read it.
+          oneOf: [{ $ref: '#/components/schemas/Extraction' }, { type: 'null' }]
+        files: { type: array, items: { $ref: '#/components/schemas/File' } }
+        fields:
+          type: array
+          description: Left out in lists, unless `cards` is true; then only the marked ones.
+          items: { $ref: '#/components/schemas/Field' }
+    File:
+      type: object
+      required: [fileId, label, originalFileName, contentType, size, arrived]
+      properties:
+        fileId: { type: string }
+        label: { type: string }
+        originalFileName: { type: string }
+        contentType: { $ref: '#/components/schemas/ContentType' }
+        size: { type: integer }
+        arrived: { type: boolean, description: False until its upload finishes. }
+    Field:
+      type: object
+      required: [key, label, value, type, sensitive, page, check, edited]
+      properties:
+        key: { type: string, description: Unique within the document. }
+        label: { type: string }
+        value: { type: string }
+        type: { $ref: '#/components/schemas/FieldType' }
+        sensitive: { type: boolean }
+        page: { type: [integer, 'null'], description: Where AI found it; null if the user added it. }
+        check: { type: boolean, description: AI may have misread it. Saving the value clears this. }
+        edited: { type: boolean, description: 'Corrected or added by the user, so reading again keeps it.' }
+    Extraction:
+      type: object
+      required: [model, at, pages, pagesRead, inputTokens, outputTokens]
+      properties:
+        model: { type: string }
+        at: { type: string, format: date-time }
+        pages: { type: integer }
+        pagesRead: { type: integer, description: At most 10. }
+        inputTokens: { type: integer }
+        outputTokens: { type: integer }
+    DocumentList:
+      type: object
+      required: [documents, filters, total]
+      properties:
+        documents: { type: array, items: { $ref: '#/components/schemas/Document' } }
+        filters:
+          type: object
+          description: What the user's documents can be filtered by.
+          required: [docTypes, subjects, tags, fieldKeys]
+          properties:
+            docTypes: { type: array, items: { $ref: '#/components/schemas/DocType' } }
+            subjects: { type: array, items: { type: string } }
+            tags: { type: array, items: { type: string } }
+            fieldKeys: { type: array, items: { type: string } }
+        total: { type: integer, description: 'How many documents the user has, whatever the filters.' }
+    Uploads:
+      type: object
+      required: [document, uploads]
+      properties:
+        document: { $ref: '#/components/schemas/Document' }
+        uploads:
+          type: array
+          items:
+            type: object
+            required: [fileId, url, fields]
+            properties:
+              fileId: { type: string }
+              url: { type: string, format: uri, description: Works for 5 minutes. }
+              fields:
+                type: object
+                description: 'Send these with the file, before it.'
+                additionalProperties: { type: string }
+    Link:
+      type: object
+      required: [url]
+      properties:
+        url: { type: string, format: uri }
+    SubjectList:
+      type: object
+      required: [subjects]
+      properties:
+        subjects:
+          type: array
+          items:
+            type: object
+            required: [name, documents]
+            properties:
+              name: { type: string }
+              documents: { type: integer, description: How many documents it has. }
+    Error:
+      type: object
+      required: [error]
+      properties:
+        error:
+          type: object
+          required: [code, message]
+          properties:
+            code: { type: string }
+            message: { type: string, description: Can be shown to the user. }
+    GatewayError:
+      type: object
+      properties:
+        message: { type: string }
+
+    # --- Shared ---
+    ContentType: { type: string, enum: [application/pdf, image/png, image/jpeg] }
+    FieldType: { type: string, enum: [text, date, number] }
+    State: { type: string, enum: [current, archived] }
+    DocType:
+      type: string
+      enum: [passport, driver_license, id_card, birth_certificate, visa, insurance, vehicle_registration, medical,
+        invoice, receipt, contract, bank_statement, tax, certificate, letter, other]

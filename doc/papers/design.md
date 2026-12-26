@@ -106,6 +106,8 @@ S3 key: `files/<userId>/<documentId>/<fileId>`. Documents stored before several 
 
 JSON under `/api/papers`; the routes below leave that prefix out. The API receives the full path, so its routes include the prefix. Every route needs `Authorization: Bearer <Cognito access token>`. Another user's document returns 404.
 
+[`papers/openapi.yaml`](../../papers/openapi.yaml) describes the API in full, in OpenAPI 3.1 (Swagger): every route, body, answer and error. The tests compare it with the code, and check every answer against it, so a change to the API that isn't in the file fails.
+
 | Route | Purpose |
 | --- | --- |
 | `POST /documents` | Start a document. Body `{name, files: [{fileName, contentType, size, label}], readWithAi, fields: […]}`, where only `files` is required; returns `{document, uploads: [{fileId, url, fields}]}`. An empty `name` comes from the first file's name |
@@ -281,7 +283,8 @@ papers/
 ├── api/        app.py  models.py  filters.py  store.py
 ├── extract/    handler.py  prepare.py  prompt.py  schema.py
 ├── iac/        template.yaml  samconfig.toml
-└── tests/
+├── tests/
+└── openapi.yaml
 ```
 
 The UI, the shared base and the workflows sit outside this folder; see the monorepo design for the full layout.

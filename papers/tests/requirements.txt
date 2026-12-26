@@ -2,5 +2,7 @@
 -r ../extract/requirements.txt
 boto3==1.45.8
 httpx
+jsonschema==4.26.0
 moto[dynamodb,s3]==5.2.7
 pytest==9.2.0
+pyyaml==6.0.5

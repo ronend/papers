@@ -100,7 +100,10 @@ def find_file(document: dict, file_id: str) -> dict:
 
 
 def public(document: dict) -> dict:
-    hidden = ("userId", "expiresAt", "processingAt", "readFiles", "readId", "retries", "corrected", "storedFields", "storedStatus", "readWithAi")
+    hidden = ("userId", "expiresAt", "processingAt", "readFiles", "readId", "retries", "corrected",
+              "storedFields", "storedStatus", "readWithAi",
+              # In older documents, about their only file. It is in `files` too.
+              "originalFileName", "contentType", "size")
     files = [{k: v for k, v in f.items() if k not in ("addedAt", "position")} for f in document["files"]]
     return {k: v for k, v in document.items() if k not in hidden} | {"files": files}
 

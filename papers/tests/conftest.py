@@ -15,6 +15,8 @@ import boto3
 import pytest
 from moto import mock_aws
 
+import contract
+
 
 @pytest.fixture(autouse=True)
 def aws():
@@ -101,7 +103,9 @@ def call():
             None,
         )
         text = response.get("body")
-        return response["statusCode"], json.loads(text) if text else None
+        result = json.loads(text) if text else None
+        contract.check_response(method, path, response["statusCode"], result)
+        return response["statusCode"], result
 
     return send
 
