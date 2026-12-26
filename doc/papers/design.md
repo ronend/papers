@@ -248,7 +248,7 @@ AI figures use Anthropic's list price for Haiku 4.5: $1 per million input tokens
 - DynamoDB on demand. Lambda on arm64 with 512 MB (1,024 MB for extraction).
 - Keep logs for 14 days.
 - One model call per document. "Try again" works only on failed documents, at most 3 times each.
-- Limit each user to 200 files, so a mistake or a stolen login can't run up a bill.
+- Limit each user to 10,000 files, so a mistake or a stolen login can't run up a bill.
 
 ## 8. CI/CD
 
