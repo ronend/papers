@@ -152,6 +152,8 @@ The Lambda reads all of the user's records and filters them in code. At 100 file
 
 **Errors** are `{ "error": { "code", "message" } }`: 400 invalid, 404 not found, 409 wrong status, 413 too large. API Gateway itself returns 401 and 429 in its own format.
 
+**Uploading a folder.** The Claude Code skill `/upload-papers <folder>` (`.claude/skills/upload-papers/`) uploads a folder and its subfolders. Claude Code reads the documents and the user approves the values; the script then uploads them with `readWithAi` false, so this service's AI isn't used. What was read and a record of what was uploaded stay in `~/.coo/`, and the sign-in in the macOS Keychain; never in the repository.
+
 ## 5. Extraction
 
 **Model.** Claude Haiku 4.5 on Amazon Bedrock, and no other. Use the SDK's `AnthropicBedrock` client with model ID `us.anthropic.claude-haiku-4-5-20251001-v1:0`. AWS refuses this model to our account on the newer Mantle endpoint, and Haiku 5.5, which costs a tenth as much, on both. Never fall back to a larger model.
