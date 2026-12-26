@@ -110,6 +110,7 @@ JSON under `/api/papers`; the routes below leave that prefix out. The API receiv
 | --- | --- |
 | `POST /documents` | Start a document. Body `{name, files: [{fileName, contentType, size, label}], readWithAi, fields: […]}`, where only `files` is required; returns `{document, uploads: [{fileId, url, fields}]}`. An empty `name` comes from the first file's name |
 | `GET /documents` | List and filter. With `cards=true`, each document also has its marked fields |
+| `PATCH /documents` | Add tags to several documents, up to 500 at once. Body `{documentIds, addTags}`. They keep the tags they have. Nothing changes if one isn't found, or would have more than 10 tags |
 | `GET /documents/{id}` | All metadata, including extracted fields |
 | `PATCH /documents/{id}` | Change properties at any time, or correct fields unless the document is being read. Body has any of `name`, `secondaryName`, `subject`, `docType`, `description`, `issueDate`, `expiryDate`, `tags`, `state`, and `fields: {"<key>": "<new value>"}`. An empty value removes the field. `tags` replaces the whole list |
 | `PATCH /documents/{id}/marks` | Put a value on the card or take it off. Body `{item, marked}`, where `item` is written as in `marked` |

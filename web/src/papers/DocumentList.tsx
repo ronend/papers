@@ -1,6 +1,7 @@
 import { useEffect, useState, type MouseEvent } from 'react';
 import { go, useParams, withParams } from '../url';
 import { isWaiting, listDocuments, readAgain, type DocumentList as Result, type PaperDocument } from './api';
+import { BulkTags } from './BulkTags';
 import { day, statusText, words } from './format';
 
 const OPERATORS = { contains: 'contains', eq: 'is', lt: 'is before / under', gt: 'is after / over' };
@@ -50,6 +51,15 @@ export function DocumentList({ version, onUpload }: { version: number; onUpload:
   function retry(id: string) {
     setRetryError('');
     readAgain(id).then(() => setAttempt((a) => a + 1), (e: Error) => setRetryError(e.message));
+  }
+
+  const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
+  const [tagging, setTagging] = useState(false);
+  function pick(id: string, on: boolean) {
+    const next = new Set(picked);
+    if (on) next.add(id);
+    else next.delete(id);
+    setPicked(next);
   }
 
   const set = (changes: Record<string, string>) => go(withParams(changes), true);
@@ -117,7 +127,20 @@ export function DocumentList({ version, onUpload }: { version: number; onUpload:
       ) : !result ? (
         <Skeleton />
       ) : result.documents.length > 0 ? (
-        <ul className="files">{result.documents.map((d) => <Row key={d.documentId} document={d} onRetry={retry} />)}</ul>
+        <>
+          <BulkTags
+            documents={result.documents} picked={picked} known={result.filters.tags} busy={tagging}
+            onBusy={setTagging} onPick={setPicked} onDone={() => setAttempt((a) => a + 1)}
+          />
+          <ul className="files">
+            {result.documents.map((d) => (
+              <Row
+                key={d.documentId} document={d} onRetry={retry}
+                picked={picked.has(d.documentId)} disabled={tagging} onPick={(on) => pick(d.documentId, on)}
+              />
+            ))}
+          </ul>
+        </>
       ) : filtered || result.total > 0 ? (
         <div className="notice">
           <p>{filtered ? 'No documents match.' : 'All your documents are archived.'}</p>
@@ -133,7 +156,15 @@ export function DocumentList({ version, onUpload }: { version: number; onUpload:
   );
 }
 
-function Row({ document, onRetry }: { document: PaperDocument; onRetry: (id: string) => void }) {
+interface RowProps {
+  document: PaperDocument;
+  onRetry: (id: string) => void;
+  picked: boolean;
+  disabled: boolean;
+  onPick: (picked: boolean) => void;
+}
+
+function Row({ document, onRetry, picked, disabled, onPick }: RowProps) {
   const url = withParams({ document: document.documentId });
   function open(event: MouseEvent) {
     if (event.metaKey || event.ctrlKey || event.shiftKey) return; // open in a new tab
@@ -143,6 +174,12 @@ function Row({ document, onRetry }: { document: PaperDocument; onRetry: (id: str
   const status = statusText(document);
   return (
     <li>
+      <label className="check pick">
+        <input
+          type="checkbox" aria-label={`Select ${document.name}`} checked={picked} disabled={disabled}
+          onChange={(e) => onPick(e.target.checked)}
+        />
+      </label>
       <a href={url} onClick={open}>
         <span className="name">{document.name}</span>
         <span className={status ? 'side muted' : 'side'}>

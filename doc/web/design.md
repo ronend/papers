@@ -60,6 +60,7 @@ Car insurance                                        Reading…
 - Each row is one document. It shows the name, the number of files if there are several, the second name, subject, tags and expiry date in muted text, type, date and reading status ("Reading…", or "No details" with "Try again").
 - Every document is listed and opens with its preview, even if AI hasn't read it or couldn't. Its page then shows the reason and the document, without a values panel.
 - The list shows current documents. The Status filter shows archived ones, or both.
+- Each row has a checkbox, and "Select all" above the list selects every document shown. With any selected, a box there adds tags to all of them, separated by commas. The documents keep the tags they have. Documents that a filter hides are never tagged.
 - Filters are kept in the URL.
 
 **Document**
@@ -126,7 +127,7 @@ The sign-in return address is the page's own address (`window.location.origin`),
 ```
 web/
 ├── src/          App.tsx  SignIn.tsx  auth.ts  http.ts  url.ts  styles.css
-├── src/papers/   DocumentList.tsx  DocumentView.tsx  Upload.tsx  Editable.tsx  Properties.tsx  Subjects.tsx  SubjectPage.tsx  AddField.tsx  Icons.tsx  Viewer.tsx  api.ts  format.ts  lock.ts
+├── src/papers/   DocumentList.tsx  BulkTags.tsx  DocumentView.tsx  Upload.tsx  Editable.tsx  Properties.tsx  Subjects.tsx  SubjectPage.tsx  AddField.tsx  Icons.tsx  Viewer.tsx  api.ts  format.ts  lock.ts
 └── iac/          template.yaml  samconfig.toml
 ```
 

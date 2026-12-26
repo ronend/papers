@@ -9,6 +9,7 @@ MAX_FILE_BYTES = 40 * 1024 * 1024
 MAX_FILES_PER_USER = 10_000
 MAX_FILES_PER_DOCUMENT = 10
 MAX_TAGS = 10
+MAX_DOCUMENTS_AT_ONCE = 500
 MAX_FIELDS = 200
 ALWAYS_SENSITIVE = {"document_number", "account_number"}  # the same as in extraction
 # The properties that can be put on a document's card. Its name is always there.
@@ -28,7 +29,7 @@ Subject = Annotated[str, StringConstraints(strip_whitespace=True, max_length=100
 Value = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 
 
-def _once(tags: list[str]) -> list[str]:
+def once(tags: list[str]) -> list[str]:
     """Each tag once, ignoring case, in the order given."""
     kept = {}
     for tag in tags:
@@ -92,9 +93,19 @@ class Changes(BaseModel):
     description: Description = None
     issueDate: Value = None  # YYYY-MM-DD, or empty
     expiryDate: Value = None
-    tags: Annotated[list[Tag], Field(max_length=MAX_TAGS), AfterValidator(_once)] = None
+    tags: Annotated[list[Tag], Field(max_length=MAX_TAGS), AfterValidator(once)] = None
     state: Literal["current", "archived"] = None
     fields: dict[str, Value] = None
+
+
+class AddedTags(BaseModel):
+    """Tags to add to several documents."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    documentIds: list[Annotated[str, StringConstraints(min_length=1, max_length=100)]] = Field(
+        min_length=1, max_length=MAX_DOCUMENTS_AT_ONCE)
+    addTags: Annotated[list[Tag], Field(min_length=1, max_length=MAX_TAGS), AfterValidator(once)]
 
 
 class Mark(BaseModel):

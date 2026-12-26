@@ -182,6 +182,53 @@ def test_repeated_tags_are_kept_once(call, add):
     assert len(call("GET", "/documents")[1]["filters"]["tags"]) == 2
 
 
+def tags_of(call, document_id):
+    return call("GET", f"/documents/{document_id}")[1]["tags"]
+
+
+def test_tag_several_documents(call, add):
+    first, second, other = add(tags=["ID"]), add(status="processing"), add(tags=["home"])
+    body = {"documentIds": [first, second, first], "addTags": ["car", "id", "Car"]}
+    assert call("PATCH", "/documents", body) == (204, None)
+    assert call("PATCH", "/documents", body) == (204, None)  # again changes nothing
+    assert [tags_of(call, d) for d in (first, second, other)] == [["ID", "car"], ["car", "id"], ["home"]]
+
+
+def test_tagging_changes_all_or_nothing(call, add):
+    first, full = add(), add(name="Full", tags=[str(n) for n in range(10)])
+    theirs = add(user="sam")
+    for body, status in (
+        ({"documentIds": [first, full], "addTags": ["car"]}, 409),
+        ({"documentIds": [first, theirs], "addTags": ["car"]}, 404),
+        ({"documentIds": [first, "missing"], "addTags": ["car"]}, 404),
+        ({"documentIds": [first], "addTags": ["a,b"]}, 400),
+        ({"documentIds": [first], "addTags": []}, 400),
+        ({"documentIds": [], "addTags": ["car"]}, 400),
+    ):
+        assert call("PATCH", "/documents", body)[0] == status
+    assert tags_of(call, first) == []
+    assert call("GET", f"/documents/{theirs}", user="sam")[1]["tags"] == []
+
+
+def test_tagging_keeps_tags_added_elsewhere_and_skips_deleted_documents(call, add):
+    changed, deleted = add(tags=["old"]), add()
+    stale = store.list_documents("alex")
+    call("PATCH", f"/documents/{changed}", {"tags": ["new"]})
+    call("DELETE", f"/documents/{deleted}")
+    store.add_tags(stale, ["car"])
+    assert tags_of(call, changed) == ["new", "car"]
+    assert call("GET", f"/documents/{deleted}")[0] == 404
+
+
+def test_tagging_an_older_document_keeps_its_single_tag(call, add):
+    document_id = add(tag="car")
+    item = store.table.get_item(Key={"userId": "alex", "fileId": document_id})["Item"]
+    del item["tags"]
+    store.table.put_item(Item=item)
+    call("PATCH", "/documents", {"documentIds": [document_id], "addTags": ["ID"]})
+    assert tags_of(call, document_id) == ["car", "ID"]
+
+
 def test_the_single_tag_of_an_older_document_is_kept(call, add):
     document_id = add()
     item = store.table.get_item(Key={"userId": "alex", "fileId": document_id})["Item"]

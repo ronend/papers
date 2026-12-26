@@ -108,6 +108,13 @@ export const listDocuments = (query: URLSearchParams) => request<DocumentList>(`
 export const getDocument = (id: string) => request<DocumentDetails>(`${DOCUMENTS}/${id}`);
 export const correctDocument = (id: string, changes: Changes) =>
   request<DocumentDetails>(`${DOCUMENTS}/${id}`, json('PATCH', changes));
+/** Add tags to documents, which keep the ones they have. It can be repeated if it stops halfway. */
+export async function addTags(ids: string[], tags: string[]) {
+  const most = 500; // that the API takes at once
+  for (let i = 0; i < ids.length; i += most) {
+    await request<void>(DOCUMENTS, json('PATCH', { documentIds: ids.slice(i, i + most), addTags: tags }));
+  }
+}
 export const addField = (id: string, field: NewField) =>
   request<DocumentDetails>(`${DOCUMENTS}/${id}/fields`, json('POST', { fields: [field] }));
 export const markItem = (id: string, item: string, marked: boolean) =>

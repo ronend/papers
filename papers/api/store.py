@@ -13,7 +13,7 @@ from boto3.dynamodb.conditions import Attr, Key
 from botocore.config import Config
 from botocore.exceptions import ClientError
 
-from models import MAX_FILE_BYTES
+from models import MAX_FILE_BYTES, MAX_TAGS, once
 
 LINK_SECONDS = 300
 UPLOAD_EXPIRES = timedelta(days=1)
@@ -241,6 +241,25 @@ def mark(document: dict, item: str, marked: bool) -> dict:
         document, f"{'ADD' if marked else 'DELETE'} #marked :item", Attr("fileId").exists(),
         {"#marked": "marked"}, {":item": {item}},
     )
+
+
+def add_tags(documents: list[dict], new: list[str]) -> None:
+    """Add tags to every document. It can be run again if it stops halfway."""
+    for document in documents:
+        while document:
+            tags = once(document["tags"] + new)
+            if tags == document["tags"]:
+                break
+            if len(tags) > MAX_TAGS:
+                raise Conflict  # tags were added elsewhere in the meantime
+            # An older document may have no list of tags yet.
+            same = Attr("tags").eq(document["tags"]) | Attr("tags").not_exists()
+            try:
+                _update(document, "SET #tags = :tags", Attr("fileId").exists() & same, {"#tags": "tags"}, {":tags": tags})
+                break
+            except Conflict:
+                # Its tags changed, so add to the new ones. If it was deleted, there is nothing to do.
+                document = get_document(document["userId"], document["documentId"])
 
 
 def rename_subject(documents: list[dict], name: str, new_name: str) -> None:

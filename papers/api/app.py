@@ -14,8 +14,8 @@ from starlette.exceptions import HTTPException
 import filters
 import store
 from models import (
-    ALWAYS_SENSITIVE, MARKABLE, MAX_FIELDS, MAX_FILE_BYTES, MAX_FILES_PER_DOCUMENT, MAX_FILES_PER_USER,
-    AddedFields, Changes, FileChanges, Mark, NewDocument, NewField, NewFile, NewFiles, SubjectChange, is_date,
+    ALWAYS_SENSITIVE, MARKABLE, MAX_FIELDS, MAX_FILE_BYTES, MAX_FILES_PER_DOCUMENT, MAX_FILES_PER_USER, MAX_TAGS,
+    AddedFields, AddedTags, Changes, FileChanges, Mark, NewDocument, NewField, NewFile, NewFiles, SubjectChange, is_date, once,
 )
 
 
@@ -152,6 +152,20 @@ def list_documents(user: User, q: str = "", filter: Annotated[list[str], Query()
         "filters": filters.choices(documents),
         "total": len(documents),
     }
+
+
+@router.patch("/documents", status_code=204)
+def tag_documents(body: AddedTags, user: User):
+    """Add tags to several documents. They keep the tags they have."""
+    wanted = set(body.documentIds)
+    documents = [d for d in store.list_documents(user) if d["documentId"] in wanted]
+    if len(documents) < len(wanted):
+        raise ApiError(404, "not_found", "Document not found.")
+    for document in documents:
+        if len(once(document["tags"] + body.addTags)) > MAX_TAGS:
+            raise ApiError(409, "too_many_tags", f"“{document['name']}” would have more than {MAX_TAGS} tags.")
+    store.add_tags(documents, body.addTags)
+    return Response(status_code=204)
 
 
 @router.get("/documents/{document_id}")
