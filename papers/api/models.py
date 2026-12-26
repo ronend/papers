@@ -5,7 +5,7 @@ from typing import Annotated, Literal
 
 from pydantic import AfterValidator, BaseModel, ConfigDict, Field, StringConstraints
 
-MAX_FILE_BYTES = 20 * 1024 * 1024
+MAX_FILE_BYTES = 40 * 1024 * 1024
 MAX_FILES_PER_USER = 10_000
 MAX_FILES_PER_DOCUMENT = 10
 MAX_TAGS = 10

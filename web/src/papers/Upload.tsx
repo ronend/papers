@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type DragEvent, type FormEvent } from 'rea
 import { addFiles, createDocument, type NewFile } from './api';
 
 const TYPES = ['application/pdf', 'image/png', 'image/jpeg'];
-const MAX_BYTES = 20 * 1024 * 1024;
+const MAX_BYTES = 40 * 1024 * 1024;
 const MAX_FILES = 10;
 
 interface Props {
@@ -30,7 +30,7 @@ export function Upload({ documentId, room = MAX_FILES, onClose, onDone }: Props)
   function choose(chosen: File[]) {
     if (chosen.length === 0 || busy) return;
     if (chosen.some((f) => !TYPES.includes(f.type))) return setError('Choose PDF, PNG or JPEG files.');
-    if (chosen.some((f) => f.size > MAX_BYTES)) return setError('Each file can be up to 20 MB.');
+    if (chosen.some((f) => f.size > MAX_BYTES)) return setError('Each file can be up to 40 MB.');
     if (chosen.some((f) => f.size === 0)) return setError('One of these files is empty.');
     if (files.length + chosen.length > room) return setError('A document can have up to 10 files.');
     setError('');
@@ -114,7 +114,7 @@ export function Upload({ documentId, room = MAX_FILES, onClose, onDone }: Props)
             onChange={(e) => { choose([...(e.target.files ?? [])]); e.target.value = ''; }}
           />
           <strong>{files.length ? 'Add another file' : 'Choose files, or drop them here'}</strong>
-          {files.length === 0 && <span className="muted">PDF, PNG or JPEG, up to 20 MB each</span>}
+          {files.length === 0 && <span className="muted">PDF, PNG or JPEG, up to 40 MB each</span>}
         </label>
         {!documentId && (
           <p className="muted">

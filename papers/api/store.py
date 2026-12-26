@@ -336,7 +336,7 @@ def delete_document(document: dict) -> None:
 
 
 def upload_link(document: dict, file: dict) -> dict:
-    """A form post that S3 accepts only for this key, this type and up to 20 MB."""
+    """A form post that S3 accepts only for this key, this type and up to 40 MB."""
     content_type = {"Content-Type": file["contentType"]}
     return s3.generate_presigned_post(
         BUCKET,

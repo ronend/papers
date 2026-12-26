@@ -15,7 +15,7 @@ Design brief for Claude Code. `papers` is a small service that stores files secu
 
 **Users.** A few people, added by the administrator. Each sees only their own files.
 
-**Size.** Up to 5 users with about 100 files each. PDF, PNG and JPEG; 20 MB per file.
+**Size.** Up to 5 users with about 100 files each. PDF, PNG and JPEG; 40 MB per file.
 
 **Cost target.** Almost zero: under $1 a month to run, plus a few cents at most, once per document, for AI. Don't add anything with a fixed monthly fee.
 
@@ -237,7 +237,7 @@ For 5 users with 100 files each (500 files):
 | --- | --- |
 | AI reading, typical 2-page files | about $10, **once** for all 500 |
 | AI reading, if every file had 10 pages | about $35, once |
-| S3, at about 3 MB per file | about $0.04 a month; $0.25 if every file were 20 MB |
+| S3, at about 3 MB per file | about $0.04 a month; $0.50 if every file were 40 MB |
 | DynamoDB, Lambda, API Gateway | a few cents a month at most |
 
 AI figures use Anthropic's list price for Haiku 4.5: $1 per million input tokens and $5 per million output. Bedrock sets its own price, so confirm it before the first deploy. The saved token counts show the real cost.

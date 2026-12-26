@@ -55,7 +55,7 @@ def test_upload_link_fixes_key_type_and_size(call):
     assert upload["url"].startswith("https://papers-files-test.s3.us-east-1.amazonaws.com")
 
     policy = json.loads(base64.b64decode(upload["fields"]["policy"]))
-    assert ["content-length-range", 1, 20 * 1024 * 1024] in policy["conditions"]
+    assert ["content-length-range", 1, 40 * 1024 * 1024] in policy["conditions"]
     assert {"Content-Type": "application/pdf"} in policy["conditions"]
     assert {"key": f"files/alex/{document['documentId']}/{upload['fileId']}"} in policy["conditions"]
     expires = datetime.fromisoformat(policy["expiration"])
@@ -68,8 +68,8 @@ def test_empty_name_comes_from_the_first_file(call):
 
 
 @pytest.mark.parametrize("change, status", [
-    ({"size": 20 * 1024 * 1024}, 201),
-    ({"size": 20 * 1024 * 1024 + 1}, 413),
+    ({"size": 40 * 1024 * 1024}, 201),
+    ({"size": 40 * 1024 * 1024 + 1}, 413),
     ({"size": 0}, 400),
     ({"contentType": "image/tiff"}, 400),
     ({"fileName": ""}, 400),

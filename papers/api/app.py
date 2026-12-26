@@ -113,7 +113,7 @@ def card(document: dict) -> dict:
 
 def check_files(user_id: str, files: list[NewFile]) -> None:
     if any(f.size > MAX_FILE_BYTES for f in files):
-        raise ApiError(413, "too_large", "Files can be up to 20 MB.")
+        raise ApiError(413, "too_large", "Files can be up to 40 MB.")
     if store.count_files(user_id) + len(files) > MAX_FILES_PER_USER:
         raise ApiError(409, "too_many_files", f"You can store up to {MAX_FILES_PER_USER} files.")
 
