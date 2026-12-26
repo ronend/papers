@@ -65,7 +65,7 @@ Car insurance                                        Reading…
 **Document**
 
 ```
-← Documents  Alex passport                       [Unlock]
+← Documents  Alex passport                            🔒
             US passport, Alex Doe, expires Dec 2030
 ┌───────────────────────┐   [ Find a value…             ]
 │                       │   Passport number   •••• 4492   [Show] ★ ⧉
@@ -74,7 +74,7 @@ Car insurance                                        Reading…
 └───────────────────────┘   Read by AI. Check against the document.
 ```
 
-- **Unlock.** The page opens locked: nothing on it can be changed. Unlock turns every value into a box and shows Add files, Delete, Remove and Archive. A changed box gets Save and Undo; Enter saves and Esc undoes. Lock, or leaving with "← Documents", asks before dropping changes that aren't saved.
+- **Unlock.** The page opens locked, with a closed padlock at the top: nothing on it can be changed. Pressing it unlocks the page: the padlock opens and turns blue, every value becomes a box, and the page shows Add files, Delete, Remove and Archive. A changed box gets Save and Undo; Enter saves and Esc undoes. Lock, or leaving with "← Documents", asks before dropping changes that aren't saved.
 - **Properties** sit under the title: subject, type, issue date, expiry date, tags, status and description. An empty one shows "Not set". Tags are typed separated by commas. The subject box suggests known subjects and accepts a new one. One button archives a document or makes it current.
 - **Find a value** filters the list as you type, by label and by value. Clearing it brings back the full list to scroll.
 - **Copy** is an icon beside every value, properties included. It copies the full stored value, including hidden ones without showing them, and briefly turns into a tick. Screen readers hear "Copied".
@@ -93,7 +93,9 @@ Car insurance                                        Reading…
 
 **Subject** (`?page=subject&subject=<name>`). The cards of all the subject's documents, archived ones last. A card shows the document's name, which opens it, and its marked values, each with a copy icon. Hidden values need Show here too. The subject on a locked document links to this page.
 
-**Style.** Reuse organizer's color tokens and light and dark themes from its [`coo-ui-ux-spec.md`](https://github.com/ronend/organizer/blob/main/coo-ui-ux-spec.md). System font. Buttons at least 44 px on touch screens, full keyboard use, and every status shown as a word.
+**Style.** Modeled on wiz.io: bright blue `#0254ec` on white, pale blue buttons, pink tags and thin pink lines, pill-shaped buttons and boxes, and rounded cards and dialogs with an outline that goes from blue to pink. Titles have no background. The dark theme follows Wiz's console instead: near-black, gray buttons and lines, a softer blue and purple tags. The colors are at the top of `styles.css`, each with a light and a dark value; text keeps a contrast of at least 4.5. Titles use Poppins and the rest DM Sans. Both are free (OFL) and served from the site itself, because the content policy allows no other address. Buttons at least 44 px on touch screens, full keyboard use, and every status shown as a word.
+
+**Local demo.** `npm run demo` in `web/` shows the UI at `http://localhost:5173` with made-up documents, before anything is pushed. It runs the real papers code over an in-memory stand-in for AWS and a fake AI, so nothing leaves the computer. It needs `papers/.venv` with the packages of `papers/tests/requirements.txt`. Nothing in `web/demo/` is part of the build.
 
 ## 4. CI/CD
 

@@ -26,7 +26,9 @@ function marked(document: DocumentDetails): Item[] {
   };
   return [
     ...Object.keys(properties).filter((name) => document.marked.includes(name)).map((name) => properties[name]),
-    ...document.fields.map((f) => ({ ...f, text: f.type === 'date' ? day(f.value) : f.value })),
+    ...document.fields.map((f) => ({
+      label: f.label, value: f.value, sensitive: f.sensitive, text: f.type === 'date' ? day(f.value) : f.value,
+    })),
   ].filter((item) => item.value);
 }
 

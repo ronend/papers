@@ -13,6 +13,11 @@ const Star = ({ filled }: { filled: boolean }) => (
   <Icon filled={filled}><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9z" /></Icon>
 );
 
+/** A closed padlock, or an open one. */
+export const Padlock = ({ open }: { open: boolean }) => (
+  <Icon><rect x="5" y="11" width="14" height="9.5" rx="2" /><path d={open ? 'M8 11V7a4 4 0 0 1 7.7-1.5' : 'M8 11V7a4 4 0 0 1 8 0v4'} /></Icon>
+);
+
 /** Copies a value, and shows a tick for a moment. */
 export function CopyButton({ label, value }: { label: string; value: string }) {
   const [result, setResult] = useState<'copied' | 'failed'>();

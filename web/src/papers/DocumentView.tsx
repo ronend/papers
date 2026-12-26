@@ -7,7 +7,7 @@ import {
 import { AddField } from './AddField';
 import { Editable } from './Editable';
 import { day, masked, statusText } from './format';
-import { CopyButton, Mark } from './Icons';
+import { CopyButton, Mark, Padlock } from './Icons';
 import { LockContext, useUnlocked } from './lock';
 import { Properties } from './Properties';
 import { Upload } from './Upload';
@@ -108,8 +108,11 @@ export function DocumentView({ id }: { id: string }) {
                 <button className="danger" onClick={remove}>Delete</button>
               </>
             )}
-            <button className={unlocked ? 'primary' : undefined} onClick={() => mayDiscard() && setUnlocked(!unlocked)}>
-              {unlocked ? 'Lock' : 'Unlock'}
+            <button
+              className={unlocked ? 'round primary' : 'round'} aria-label={unlocked ? 'Lock' : 'Unlock'}
+              title={unlocked ? 'Lock' : 'Unlock to edit'} onClick={() => mayDiscard() && setUnlocked(!unlocked)}
+            >
+              <Padlock open={unlocked} />
             </button>
           </div>
         </div>
